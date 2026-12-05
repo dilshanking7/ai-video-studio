@@ -153,3 +153,9 @@ Pages must be set to Source: GitHub Actions (one-time, via repo Settings → Pag
   browser is required before trusting the output.
 - Not implemented: MediaPipe selfie cutout (only silence-cut auto-edit + MP4/WebM in this pass).
   No audio track in MP4.
+## Phase 3 (2026-12-05) — critical fixes
+- **AI director (`lib/aiDirector.ts`)**: Groq `llama-3.3-70b-versatile` + `response_format: { type: "json_object" }`; Gemini `gemini-2.5-flash` + `generationConfig.responseMimeType: "application/json"`. Failures throw `Groq/Gemini HTTP <status> <statusText>: <body>`, which the studio shows verbatim in the toast (401 invalid key vs 429 quota vs network are now distinguishable).
+- **Whisper (`lib/whisperClient.ts`)**: `@xenova/transformers` removed. Groq `whisper-large-v3-turbo` via `POST https://api.groq.com/openai/v1/audio/transcriptions` with `response_format=verbose_json` + `timestamp_granularities[]=word` (twice) → word timings feed the timeline captions exactly. Fallback: Web Speech API, but only for mic input (`allowSpeech:false` for uploads so it never hangs on a mic prompt). UI text: "Transcription fail (…) — cuts bana hain, captions ke bina."
+- **Preview (`remotion/SceneView.tsx`)**: kinetic captions (active word amber box + pop), top progress bar, lower-third title card (backdrop blur, spring slide/scale), bouncing emoji, spring entry blur/scale, animated SVG bars/ring shapes. `VideoComposition` passes per-clip `words` (frames relative to the clip) and `progressStart` for the global bar.
+- **Chat send**: Enter on the input submits (preventDefault) in addition to the Send button. Live e2e: typed "background blur kar do" + Enter → scene 3 updated to "Cinematic And Warm Background Blur" and the offline-storyboard reply was returned (no key).
+- **Verified**: `tsc` clean, `npm run build` clean, deploy success (9c39c54). Groq key check: the pasted key returned `401 invalid_api_key` — a new key is required to exercise the Groq transcription path.
