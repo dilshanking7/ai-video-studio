@@ -229,11 +229,10 @@ export async function recordCanvasVideo(params: {
 
   const totalSeconds = Math.max(1, duration);
   const started = Date.now();
-  const frameEvery = 1000 / 30;
 
-  await new Promise<void>((resolve) => {
-    recorder.onstop = () => resolve();
-    recorder.onerror = () => resolve();
+  await new Promise<void>((resolve, reject) => {
+    recorder.onstart = () => resolve();
+    recorder.onerror = () => reject(new Error("EXPORT_NO_STREAM"));
     recorder.start(250);
   });
 
