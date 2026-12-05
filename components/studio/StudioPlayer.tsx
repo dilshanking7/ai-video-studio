@@ -46,24 +46,24 @@ export function StudioPlayer({ project, playerRef }: StudioPlayerProps) {
   const measured = vertical ? Math.min(width, 440) : width;
   const height = Math.round((measured * 9) / 16);
 
-  if (width === 0) return null;
-
   return (
     <div ref={hostRef} className="flex w-full justify-center">
-      <Player
-        ref={playerRef}
-        component={VideoComposition}
-        inputProps={{ project, showCaptions: project.autoCaptions }}
-        durationInFrames={compositionDurationFrames(project, fps)}
-        compositionWidth={vertical ? 1080 : 1920}
-        compositionHeight={vertical ? 1920 : 1080}
-        fps={fps}
-        controls
-        loop={false}
-        clickToPlay
-        style={{ width: measured, height }}
-        className="overflow-hidden rounded-2xl border border-white/10 shadow-2xl shadow-black/60"
-      />
+      {width === 0 ? null : (
+        <Player
+          ref={playerRef}
+          component={VideoComposition}
+          inputProps={{ project, showCaptions: project.autoCaptions }}
+          durationInFrames={compositionDurationFrames(project, fps)}
+          compositionWidth={vertical ? 1080 : 1920}
+          compositionHeight={vertical ? 1920 : 1080}
+          fps={fps}
+          controls
+          loop={false}
+          clickToPlay
+          style={{ width: measured, height }}
+          className="overflow-hidden rounded-2xl border border-white/10 shadow-2xl shadow-black/60"
+        />
+      )}
     </div>
   );
 }
