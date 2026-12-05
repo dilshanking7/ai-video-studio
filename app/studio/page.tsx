@@ -12,7 +12,7 @@ import { SettingsModal } from "@/components/studio/SettingsModal";
 import { readKeySummary, requestScenes } from "@/lib/ai";
 import { createProjectFromPrompt, totalDuration } from "@/lib/storyboard";
 import { getActiveProjectId, getProject, saveProject, setActiveProject } from "@/lib/store";
-import { downloadBlob, recordProjectVideo } from "@/lib/export";
+import { downloadBlob, recordCanvasVideo } from "@/lib/canvas-export";
 import { friendlyError } from "@/lib/errors";
 import { uid, type ChatMessage, type Project } from "@/lib/types";
 
@@ -21,7 +21,6 @@ type Toast = { id: number; text: string; tone: "ok" | "error" };
 function StudioInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const containerRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<PlayerRef | null>(null);
 
   const [project, setProject] = useState<Project | null>(null);
@@ -111,8 +110,9 @@ function StudioInner() {
     setProgress(0.02);
 
     try {
-      const blob = await recordProjectVideo({
-        getVideoElement: () => containerRef.current?.querySelector("video") as HTMLVideoElement | null,
+      const blob = await recordCanvasVideo({
+        scenes: project.scenes,
+        showCaption: project.autoCaptions,
         duration: totalDuration(project),
         onProgress: (value) => setProgress(value),
       });
@@ -223,7 +223,7 @@ function StudioInner() {
 
             <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_380px]">
               <div className="flex min-w-0 flex-col gap-3">
-                <div ref={containerRef} className="flex justify-center">
+                <div className="flex justify-center">
                   <StudioPlayer project={project} playerRef={playerRef} />
                 </div>
 
