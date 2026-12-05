@@ -1,20 +1,24 @@
-"use client";
+ "use client";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { PlayerRef } from "@remotion/player";
-import { ArrowLeft, Clapperboard, Download, Loader2, MonitorPlay, Settings2 } from "lucide-react";
+import { ArrowLeft, Clapperboard, Download, Film, Loader2, MonitorPlay, Settings2, UploadCloud } from "lucide-react";
 import { StudioPlayer } from "@/components/studio/StudioPlayer";
 import { ChatPanel } from "@/components/studio/ChatPanel";
 import { SceneTimeline } from "@/components/studio/SceneTimeline";
 import { SettingsModal } from "@/components/studio/SettingsModal";
+import { UploadPanel } from "@/components/UploadPanel";
 import { readKeySummary, requestScenes } from "@/lib/ai";
+import { addAsset, assetError } from "@/lib/assets";
+import { extractAudioTrack } from "@/lib/audio-extract";
+import { runAutoEdit } from "@/lib/auto-edit";
 import { createProjectFromPrompt, totalDuration } from "@/lib/storyboard";
-import { getActiveProjectId, getProject, saveProject, setActiveProject } from "@/lib/store";
-import { downloadBlob, recordCanvasVideo } from "@/lib/canvas-export";
+import { exportVideo, downloadBlob } from "@/lib/canvas-export";
 import { friendlyError } from "@/lib/errors";
-import { uid, type ChatMessage, type Project } from "@/lib/types";
+import { getActiveProjectId, getProject, saveProject, setActiveProject } from "@/lib/store";
+import { uid, type Asset, type ChatMessage, type Project } from "@/lib/types";
 
 type Toast = { id: number; text: string; tone: "ok" | "error" };
 
@@ -24,13 +28,18 @@ function StudioInner() {
   const playerRef = useRef<PlayerRef | null>(null);
 
   const [project, setProject] = useState<Project | null>(null);
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const assetsRef = useRef<Asset[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sending, setSending] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [hasKeys, setHasKeys] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportFormat, setExportFormat] = useState<"mp4" | "webm">("mp4");
   const [progress, setProgress] = useState(0);
+  const [busyLabel, setBusyLabel] = useState("");
+  const [autoEditBusy, setAutoEditBusy] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const initializedRef = useRef(false);
 
@@ -72,9 +81,107 @@ function StudioInner() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 4200);
+    const timer = window.setTimeout(() => setToast(null), 4600);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  const notify = (text: string, tone: "ok" | "error" = "ok") => setToast({ id: Date.now(), text, tone });
+
+  const runAutoEditFlow = useCallback(
+    async (videoAsset: Asset, audioAsset: Asset | null) => {
+      if (!project || autoEditBusy) return;
+      setAutoEditBusy(true);
+      setBusyLabel("Auto-edit shuru...");
+      let extractedUrl: string | null = null;
+
+      try {
+        let audioUrl = audioAsset?.url ?? null;
+        if (!audioUrl) {
+          setBusyLabel("Video se audio nikaal raha hai...");
+          const extracted = await extractAudioTrack(videoAsset.url);
+          extractedUrl = extracted.url;
+          audioUrl = extracted.url;
+        }
+
+        const result = await runAutoEdit({
+          audioUrl,
+          videoAssetId: videoAsset.id,
+          onProgress: setBusyLabel,
+        });
+
+        setProject((prev) =>
+          prev
+            ? {
+                ...prev,
+                scenes: result.scenes,
+                name: `${prev.name} · auto edit`,
+                background: prev.background ?? "none",
+              }
+            : prev
+        );
+        setSelectedId(result.scenes[0]?.id ?? null);
+        notify(
+          result.warning
+            ? `${result.scenes.length} clips bane. ${result.warning}`
+            : `${result.scenes.length} clips bane — silence cut ho gaya, captions ke saath.`
+        );
+      } catch (error) {
+        notify(friendlyError(error, "export"), "error");
+      } finally {
+        setAutoEditBusy(false);
+        setBusyLabel("");
+        if (extractedUrl) {
+          URL.revokeObjectURL(extractedUrl);
+          extractedUrl = null;
+        }
+      }
+    },
+    [project, autoEditBusy]
+  );
+
+  const handleFiles = useCallback(
+    (files: File[]) => {
+      const accepted: Asset[] = [];
+      for (const file of files) {
+        const error = assetError(file);
+        if (error) {
+          notify(error, "error");
+          continue;
+        }
+        accepted.push(addAsset(file));
+      }
+      if (accepted.length === 0) return;
+
+      const next = [...assetsRef.current, ...accepted];
+      assetsRef.current = next;
+      setAssets(next);
+
+      const videoAsset = accepted.find((asset) => asset.kind === "video");
+      if (videoAsset) {
+        const audioAsset = accepted.find((asset) => asset.kind === "audio") ?? null;
+        void runAutoEditFlow(videoAsset, audioAsset);
+        return;
+      }
+      notify(`${accepted.length} file add ho gayi. Auto-edit ke liye video chahiye.`);
+    },
+    [notify, runAutoEditFlow]
+  );
+
+  const removeAsset = useCallback((id: string) => {
+    const next = assetsRef.current.filter((asset) => asset.id !== id);
+    assetsRef.current = next;
+    setAssets(next);
+    setProject((prev) =>
+      prev
+        ? {
+            ...prev,
+            scenes: prev.scenes.map((scene) =>
+              scene.assetId === id ? { ...scene, assetId: undefined, videoStart: undefined } : scene
+            ),
+          }
+        : prev
+    );
+  }, []);
 
   const handleSend = useCallback(
     async (raw: string) => {
@@ -96,12 +203,12 @@ function StudioInner() {
       } catch (error) {
         const message = error instanceof Error ? error.message : "Kuch chalta nahi laga, dobara try karo.";
         setMessages((prev) => [...prev, { id: uid("m"), role: "assistant", text: message, at: Date.now() }]);
-        setToast({ id: Date.now(), text: message, tone: "error" });
+        notify(message, "error");
       } finally {
         setSending(false);
       }
     },
-    [messages, project, sending]
+    [messages, project, sending, notify]
   );
 
   const handleExport = async () => {
@@ -110,19 +217,27 @@ function StudioInner() {
     setProgress(0.02);
 
     try {
-      const blob = await recordCanvasVideo({
+      const result = await exportVideo({
         scenes: project.scenes,
+        assets,
         showCaption: project.autoCaptions,
         duration: totalDuration(project),
         onProgress: (value) => setProgress(value),
+        format: exportFormat,
       });
 
       const safeName =
         project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "video";
-      downloadBlob(blob, `${safeName}.webm`);
-      setToast({ id: Date.now(), text: "Video ready — download shuru ho gaya.", tone: "ok" });
+      const extension = result.format === "mp4" ? "mp4" : "webm";
+      downloadBlob(result.blob, `${safeName}.${extension}`);
+
+      notify(
+        result.format === "mp4"
+          ? "MP4 ready — download shuru ho gaya."
+          : "MP4 nahi ban paya is browser me, to WebM mila — download shuru."
+      );
     } catch (error) {
-      setToast({ id: Date.now(), text: friendlyError(error, "export"), tone: "error" });
+      notify(friendlyError(error, "export"), "error");
     } finally {
       setExporting(false);
       setProgress(0);
@@ -134,6 +249,7 @@ function StudioInner() {
   };
 
   const totalSeconds = project ? totalDuration(project) : 0;
+  const hasVideo = assets.some((asset) => asset.kind === "video");
 
   return (
     <div className="min-h-screen bg-obsidian">
@@ -183,6 +299,15 @@ function StudioInner() {
 
           <button
             type="button"
+            onClick={() => setExportFormat((prev) => (prev === "mp4" ? "webm" : "mp4"))}
+            title={exportFormat === "mp4" ? "MP4 export — click kar ke WebM" : "WebM export — click kar ke MP4"}
+            className="hidden rounded-lg border border-white/10 px-2 py-1.5 text-[11px] font-medium text-white/50 transition-colors hover:text-white md:block"
+          >
+            {exportFormat.toUpperCase()}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setSettingsOpen(true)}
             aria-label="Settings"
             className="grid h-8 w-8 place-items-center rounded-lg border border-white/10 text-white/60 transition-colors hover:bg-white/10 hover:text-white"
@@ -198,7 +323,7 @@ function StudioInner() {
           >
             {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
             {exporting ? "Exporting" : "Export"}
-            <span className="text-[9px] font-normal text-stone-900/60">v0.5</span>
+            <span className="text-[9px] font-normal text-stone-900/60">v0.6</span>
           </button>
         </div>
       </header>
@@ -220,12 +345,32 @@ function StudioInner() {
               <span className="inline-flex items-center gap-1.5">
                 <MonitorPlay className="h-3.5 w-3.5" /> live preview
               </span>
+              <span className="h-3 w-px bg-white/10" />
+              <span className="inline-flex items-center gap-1.5">
+                <Film className="h-3.5 w-3.5" /> {assets.length} file
+              </span>
             </div>
+
+            <UploadPanel
+              assets={assets}
+              busy={autoEditBusy}
+              progressLabel={busyLabel}
+              autoEditBusy={autoEditBusy}
+              hasVideo={hasVideo}
+              onFiles={handleFiles}
+              onRemoveAsset={removeAsset}
+              onAutoEdit={() => {
+                const video = assetsRef.current.find((asset) => asset.kind === "video");
+                const audio = assetsRef.current.find((asset) => asset.kind === "audio") ?? null;
+                if (video) void runAutoEditFlow(video, audio);
+                else notify("Pehle koi video upload karo.", "error");
+              }}
+            />
 
             <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_380px]">
               <div className="flex min-w-0 flex-col gap-3">
                 <div className="flex justify-center">
-                  <StudioPlayer project={project} playerRef={playerRef} />
+                  <StudioPlayer project={project} playerRef={playerRef} assets={assets} />
                 </div>
 
                 <SceneTimeline
@@ -236,7 +381,8 @@ function StudioInner() {
                 />
 
                 <p className="px-1 text-[11px] leading-relaxed text-white/30 lg:hidden">
-                  Mobile pe: neeche chat me prompt bhejo — jaise “scene 2 ko rainy morning kar do”.
+                  Mobile pe: neeche chat me prompt bhejo — jaise “scene 2 ko rainy morning kar do”. Upload
+                  ke baad “Auto-edit video” se poora cut ho jata hai.
                 </p>
               </div>
 
@@ -257,7 +403,9 @@ function StudioInner() {
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 px-4 backdrop-blur-sm">
           <div className="glass w-full max-w-sm p-5 text-center">
             <p className="text-sm font-semibold">Video ban raha hai</p>
-            <p className="mt-1 text-[11px] text-white/45">Screen band na karo — recording chal rahi hai.</p>
+            <p className="mt-1 text-[11px] text-white/45">
+              {exportFormat === "mp4" ? "MP4 encode ho raha hai — screen band na karo." : "Recording chal rahi hai — screen band na karo."}
+            </p>
             <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/10">
               <div
                 className="h-full rounded-full bg-amber-400 transition-all duration-200"

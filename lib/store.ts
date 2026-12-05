@@ -36,10 +36,23 @@ export function getActiveProjectId(): string | null {
   return window.localStorage.getItem(ACTIVE_KEY);
 }
 
+/**
+ * Object URLs (uploaded files) memory me hote hain, localStorage me nahi — isliye
+ * save karte waqt assetId hata dete hain. Reload ke baad woh scenes gradient
+ * fallback pe dikhenge, khiudgi nahi.
+ */
+function persistable(project: Project): Project {
+  return {
+    ...project,
+    background: project.background ?? "none",
+    scenes: project.scenes.map((scene) => ({ ...scene, assetId: undefined, videoStart: undefined })),
+  };
+}
+
 export function saveProject(project: Project) {
   const projects = readAll();
   const index = projects.findIndex((p) => p.id === project.id);
-  const next = { ...project, updatedAt: Date.now() };
+  const next = { ...persistable(project), updatedAt: Date.now() };
   if (index === -1) projects.push(next);
   else projects[index] = next;
   writeAll(projects);
@@ -62,7 +75,7 @@ export function setActiveProject(id: string | null) {
 }
 
 export function projectToJson(project: Project): string {
-  return JSON.stringify(project, null, 2);
+  return JSON.stringify(persistable(project), null, 2);
 }
 
 export function projectFromJson(raw: string): Project {
@@ -70,7 +83,13 @@ export function projectFromJson(raw: string): Project {
   if (!parsed || !Array.isArray(parsed.scenes)) throw new Error("BAD_PROJECT");
   return {
     ...parsed,
+    background: parsed.background ?? "none",
     id: parsed.id || uid("p"),
-    scenes: parsed.scenes.map((s) => ({ ...s, transition: s.transition ?? "fade" })),
+    scenes: parsed.scenes.map((scene) => ({
+      ...scene,
+      transition: scene.transition ?? "fade",
+      assetId: undefined,
+      videoStart: undefined,
+    })),
   };
 }

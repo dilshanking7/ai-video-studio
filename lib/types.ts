@@ -4,6 +4,10 @@ export type ToneId = "sunset" | "mint" | "ocean" | "sand" | "night" | "rose";
 
 export type Transition = "fade" | "slide" | "zoom";
 
+export type SfxType = "pop" | "whoosh" | "soft" | "none";
+
+export type BackgroundMode = "none" | "blur" | "cutout";
+
 export interface Scene {
   id: string;
   title: string;
@@ -15,6 +19,21 @@ export interface Scene {
   transition: Transition;
   voiceover: string;
   imageUrl?: string;
+  assetId?: string;
+  videoStart?: number;
+  speed?: number;
+  filter?: string;
+  sfx?: SfxType;
+  zoom?: number;
+}
+
+export interface Asset {
+  id: string;
+  kind: "video" | "audio" | "image";
+  name: string;
+  url: string;
+  size: number;
+  duration?: number;
 }
 
 export interface Project {
@@ -26,6 +45,7 @@ export interface Project {
   autoCaptions: boolean;
   createdAt: number;
   updatedAt: number;
+  background?: BackgroundMode;
 }
 
 export interface ChatMessage {

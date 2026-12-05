@@ -1,15 +1,17 @@
 import React from "react";
 import { AbsoluteFill, Sequence, useVideoConfig } from "remotion";
-import type { Project } from "@/lib/types";
+import type { Asset, Project } from "@/lib/types";
 import { SceneView } from "./SceneView";
 
 interface VideoCompositionProps {
   project: Project;
   showCaptions?: boolean;
+  assets?: Asset[];
 }
 
-export const VideoComposition: React.FC<VideoCompositionProps> = ({ project, showCaptions = true }) => {
+export const VideoComposition: React.FC<VideoCompositionProps> = ({ project, showCaptions = true, assets = [] }) => {
   const { fps } = useVideoConfig();
+  const urls = new Map(assets.map((asset) => [asset.id, asset.url]));
 
   let cursor = 0;
   const blocks = project.scenes.map((scene) => {
@@ -32,6 +34,9 @@ export const VideoComposition: React.FC<VideoCompositionProps> = ({ project, sho
               tone: scene.tone,
               transition: scene.transition,
               imageUrl: scene.imageUrl,
+              videoUrl: scene.assetId ? urls.get(scene.assetId) : undefined,
+              zoom: scene.zoom,
+              filter: scene.filter,
             }}
             durationInFrames={durationInFrames}
             showCaption={showCaptions}

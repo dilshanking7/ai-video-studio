@@ -1,16 +1,17 @@
-"use client";
+ "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Player, type PlayerRef } from "@remotion/player";
 import { compositionDurationFrames, VideoComposition } from "@/remotion/VideoComposition";
-import type { Project } from "@/lib/types";
+import type { Asset, Project } from "@/lib/types";
 
 interface StudioPlayerProps {
   project: Project;
   playerRef: RefObject<PlayerRef | null>;
+  assets: Asset[];
 }
 
-export function StudioPlayer({ project, playerRef }: StudioPlayerProps) {
+export function StudioPlayer({ project, playerRef, assets }: StudioPlayerProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const fps = 30;
@@ -36,7 +37,7 @@ export function StudioPlayer({ project, playerRef }: StudioPlayerProps) {
           </svg>
         </span>
         <p className="max-w-xs text-sm text-white/60">
-          Pehle ek scene banao — prompt bhejo ya template chuno.
+          Pehle ek scene banao — prompt bhejo ya video upload karo.
         </p>
       </div>
     );
@@ -52,7 +53,7 @@ export function StudioPlayer({ project, playerRef }: StudioPlayerProps) {
         <Player
           ref={playerRef}
           component={VideoComposition}
-          inputProps={{ project, showCaptions: project.autoCaptions }}
+          inputProps={{ project, showCaptions: project.autoCaptions, assets }}
           durationInFrames={compositionDurationFrames(project, fps)}
           compositionWidth={vertical ? 1080 : 1920}
           compositionHeight={vertical ? 1920 : 1080}
