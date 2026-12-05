@@ -110,3 +110,46 @@ Pages must be set to Source: GitHub Actions (one-time, via repo Settings → Pag
 5. Export completes, progress reaches 100%, a `.webm` downloads (needs Chrome/Edge; Firefox
    `MediaRecorder` support varies).
 6. Refresh keeps projects (localStorage). Clear site data resets them.
+
+## Phase 2 — upload, auto-edit, MP4 (2026-12-05)
+
+### Upload
+- `lib/assets.ts`: file → object-URL asset (video/audio/image), 250MB limit, MIME-based kind.
+- Assets live in memory for the page session only. `lib/store.ts` strips `assetId`/`videoStart`
+  before writing to localStorage (blob URLs must not be persisted), so a reload shows gradient
+  scenes instead of broken video.
+
+### Auto-edit (talking head)
+- `lib/audio-analysis.ts`: `computeRms` (10ms windows) → `findSilentRanges` (-40dB, min 350ms) →
+  `buildKeptSegments` (min 400ms). Pure functions, tested in Node on a synthetic buffer:
+  4s with two gaps produced exactly the two expected kept clips.
+- `lib/auto-edit.ts`: decode audio → silence cut → optional Whisper → one scene per kept clip with
+  `assetId` + `videoStart` (source offset) and `speed`/`filter`/`sfx`/`zoom` from the emotion pass.
+- `lib/emotion.ts`: keyword lexicon → punch-in zoom, speed, colour grade, pop/whoosh/soft SFX.
+- `lib/transcribe.ts`: `@xenova/transformers` Whisper-tiny, lazy-loaded, takes a blob URL.
+- `lib/audio-extract.ts`: pulls audio out of a video (MediaElementSource → MediaRecorder) when no
+  separate audio file was uploaded.
+- UI: `components/UploadPanel.tsx`; the studio runs the flow automatically on upload and via the
+  "Auto-edit video" button.
+
+### Preview vs export
+- `remotion/SceneView.tsx` renders the uploaded video with Remotion `<Video>` plus per-clip zoom/filter.
+- `lib/canvas-export.ts` draws the same frames to a 1080x1920 canvas; for video scenes it seeks once
+  per scene and then advances `currentTime += dt * speed` (no per-frame seeking).
+
+### MP4 export
+- `exportVideo({ format })` in `lib/canvas-export.ts`: `mp4` → WebCodecs `VideoEncoder` (avc1) +
+  `mp4-muxer` (in-memory fast start). MP4 is video-only (no audio track) and falls back to WebM when
+  avc1/VideoEncoder is unavailable (some Chromium builds ship without proprietary H.264).
+- WebM path: `canvas.captureStream(30)` + WebAudio bed + per-clip SFX (pop/whoosh/soft), MediaRecorder.
+
+### Verified vs not verified (honest)
+- Verified: `npm run build` clean; a real 12s upload with three tone segments produced 3 × 3s clips,
+  matching the 0-3 / 4.5-7.5 / 9-12s speech ranges; the video asset is wired into the scenes.
+- NOT verified here: Whisper captions — the pipeline throws
+  `TypeError: Cannot convert undefined or null to object` inside transformers.js (library/model side,
+  parsing code is not the cause); and the final export blob — the export starts (AudioContext/encoder
+  runs) but no completed file was captured in the headless browser. A manual click in a real
+  browser is required before trusting the output.
+- Not implemented: MediaPipe selfie cutout (only silence-cut auto-edit + MP4/WebM in this pass).
+  No audio track in MP4.
