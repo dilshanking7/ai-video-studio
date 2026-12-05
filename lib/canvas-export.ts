@@ -240,27 +240,39 @@ export async function recordCanvasVideo(params: {
   onProgress(0.02, "Video record ho raha hai — screen band na karo");
 
   await new Promise<void>((resolve, reject) => {
-    let drawing = false;
-    const drawLoop = () => {
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      window.clearInterval(timer);
+      window.clearTimeout(safety);
+      try {
+        if (recorder.state !== "inactive") recorder.stop();
+      } catch {
+        /* noop */
+      }
+      resolve();
+    };
+
+    const drawFrame = () => {
+      if (finished) return;
       if (signal?.aborted) {
+        finish();
         reject(new Error("EXPORT_CANCELLED"));
         return;
       }
-      if (drawing) {
-        window.requestAnimationFrame(drawLoop);
-        return;
-      }
 
-      drawing = true;
-      const elapsedMs = Date.now() - started;
-      const elapsed = elapsedMs / 1000;
+      const elapsed = (Date.now() - started) / 1000;
 
       let cursor = 0;
       for (const scene of scenes) {
         const sceneDuration = Math.max(1, scene.duration);
         if (elapsed >= cursor) {
-          const local = Math.min(sceneDuration, elapsed - cursor);
-          drawScene(ctx, scene, local, sceneDuration, width, height, showCaption);
+          try {
+            drawScene(ctx, scene, Math.min(sceneDuration, elapsed - cursor), sceneDuration, width, height, showCaption);
+          } catch {
+            /* ek frame fail ho to video rehne de, poora export mat rok */
+          }
         }
         cursor += sceneDuration;
       }
@@ -269,32 +281,31 @@ export async function recordCanvasVideo(params: {
         ctx.fillRect(0, 0, width, height);
       }
 
-      const progress = Math.min(0.98, elapsed / totalSeconds);
-      onProgress(progress, "Record ho raha hai — ruko");
+      onProgress(Math.min(0.98, elapsed / totalSeconds), "Record ho raha hai — ruko");
 
       if (elapsed >= totalSeconds) {
         const lastScene = scenes[scenes.length - 1];
-        if (lastScene) drawScene(ctx, lastScene, Math.max(0, lastScene.duration - 0.05), lastScene.duration, width, height, showCaption);
-        window.setTimeout(() => {
-          drawing = false;
-          if (recorder.state !== "inactive") recorder.stop();
-          resolve();
-        }, 120);
-        return;
+        if (lastScene) {
+          try {
+            drawScene(ctx, lastScene, Math.max(0, lastScene.duration - 0.05), lastScene.duration, width, height, showCaption);
+          } catch {
+            /* noop */
+          }
+        }
+        onProgress(1, "Ready hai!");
+        window.setTimeout(finish, 150);
       }
-
-      drawing = false;
-      window.requestAnimationFrame(drawLoop);
     };
 
     if (signal?.aborted) {
       reject(new Error("EXPORT_CANCELLED"));
       return;
     }
-    window.requestAnimationFrame(drawLoop);
-  });
 
-  clearInterval(0);
+    const timer = window.setInterval(drawFrame, 32);
+    const safety = window.setTimeout(finish, totalSeconds * 1000 + 1500);
+    drawFrame();
+  });
   stopAudio();
   const blob = new Blob(chunks, { type: mimeType || "video/webm" });
   window.setTimeout(() => audioContext.close().catch(() => undefined), 300);
