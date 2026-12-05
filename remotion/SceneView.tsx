@@ -61,7 +61,6 @@ function Grid({ frame }: { frame: number }) {
   );
 }
 
-
 function emojiForChunk(chunk: Word[]): string {
   const text = chunk.map((word) => word.word).join(" ").toLowerCase();
   if (/1930|history|archive|ancient|past|vintage|old/i.test(text)) return "📜";
@@ -353,90 +352,51 @@ export const SceneView: React.FC<SceneViewProps> = ({
           style={{
             width: "100%",
             padding: "3% 4.5%",
-            borderRa      {showCaption ? (() => {
+            borderRadius: 18,
+            background: "rgba(9,9,11,0.55)",
+            border: "1px solid rgba(255,255,255,0.14)",
+            backdropFilter: "blur(14px)",
+            transform: `translateY(${slideY}px)`,
+            opacity,
+          }}
+        >
+          <div style={{ fontSize: 42, fontWeight: 800, color: "#fff", letterSpacing: "-0.02em" }}>{scene.title}</div>
+          <div style={{ marginTop: 4, fontSize: 20, color: "rgba(255,255,255,0.66)" }}>{scene.prompt}</div>
+        </div>
+      </AbsoluteFill>
+
+      {showCaption ? (() => {
         if (words.length === 0) {
           return (
             <AbsoluteFill style={{ alignItems: "center", justifyContent: "flex-end", padding: "0 7% 18%", zIndex: 21 }}>
-              <div
-                style={{
-                  maxWidth: "85%",
-                  background: "rgba(0,0,0,0.4)",
-                  border: "1px solid rgba(255,255,255,0.16)",
-                  borderRadius: 999,
-                  padding: "2% 5%",
-                  color: "#fff",
-                  fontSize: 30,
-                  fontWeight: 600,
-                  textAlign: "center",
-                }}
-              >
+              <div style={{ maxWidth: "85%", background: "rgba(0,0,0,0.4)", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 999, padding: "2% 5%", color: "#fff", fontSize: 30, fontWeight: 600, textAlign: "center" }}>
                 {scene.caption}
               </div>
             </AbsoluteFill>
           );
         }
-
         const CHUNK_WORDS = 3;
         const chunks: Word[][] = [];
-        for (let index = 0; index < words.length; index += CHUNK_WORDS) {
-          chunks.push(words.slice(index, index + CHUNK_WORDS));
-        }
-
+        for (let i = 0; i < words.length; i += CHUNK_WORDS) chunks.push(words.slice(i, i + CHUNK_WORDS));
         const activeChunk = chunks.findIndex(
-          (chunk) =>
-            frame >= chunk[0].startFrame - clipStartFrame &&
-            frame <= chunk[chunk.length - 1].endFrame - clipStartFrame
+          (chunk) => frame >= chunk[0].startFrame - clipStartFrame && frame <= chunk[chunk.length - 1].endFrame - clipStartFrame
         );
-
         if (activeChunk < 0) return null;
-
         const chunk = chunks[activeChunk];
         const chunkStart = chunk[0].startFrame - clipStartFrame;
         const bounce = Math.sin((frame - chunkStart) / 9) * 3;
         const accent = activeChunk % 2 === 0 ? "#F59E0B" : "#10B981";
-
         return (
           <AbsoluteFill style={{ alignItems: "center", justifyContent: "flex-end", padding: "0 7% 18%", zIndex: 21 }}>
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, maxWidth: "85%" }}>
-              <div
-                style={{
-                  fontSize: 56,
-                  lineHeight: 1,
-                  transform: `translateY(${bounce}px) scale(${1 + Math.sin((frame - chunkStart) / 12) * 0.1})`,
-                  filter: "drop-shadow(0 10px 22px rgba(0,0,0,0.55))",
-                }}
-              >
+              <div style={{ fontSize: 56, lineHeight: 1, transform: `translateY(${bounce}px) scale(${1 + Math.sin((frame - chunkStart) / 12) * 0.1})`, filter: "drop-shadow(0 10px 22px rgba(0,0,0,0.55))" }}>
                 {emojiForChunk(chunk)}
               </div>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "center",
-                  gap: 6,
-                  maxWidth: "85%",
-                  padding: "10px 16px",
-                  borderRadius: 16,
-                  background: "rgba(9,9,11,0.45)",
-                  border: "1px solid rgba(255,255,255,0.12)",
-                  backdropFilter: "blur(10px)",
-                }}
-              >
+              <div style={{ display: "flex", justifyContent: "center", gap: 6, maxWidth: "85%", padding: "10px 16px", borderRadius: 16, background: "rgba(9,9,11,0.45)", border: "1px solid rgba(255,255,255,0.12)", backdropFilter: "blur(10px)" }}>
                 {chunk.map((word, index) => {
                   const isActive = frame >= word.startFrame - clipStartFrame && frame < word.endFrame - clipStartFrame;
                   return (
-                    <span
-                      key={`${word.word}-${index}`}
-                      style={{
-                        padding: "2% 4%",
-                        borderRadius: 10,
-                        fontSize: 34,
-                        fontWeight: isActive ? 800 : 600,
-                        color: isActive ? "#0b0b0f" : "rgba(255,255,255,0.9)",
-                        background: isActive ? accent : "rgba(0,0,0,0.28)",
-                        border: isActive ? "1px solid rgba(255,255,255,0.5)" : "1px solid rgba(255,255,255,0.08)",
-                        transform: isActive ? "scale(1.15)" : "scale(1)",
-                      }}
-                    >
+                    <span key={`${word.word}-${index}`} style={{ padding: "2% 4%", borderRadius: 10, fontSize: 34, fontWeight: isActive ? 800 : 600, color: isActive ? "#0b0b0f" : "rgba(255,255,255,0.9)", background: isActive ? accent : "rgba(0,0,0,0.28)", border: isActive ? "1px solid rgba(255,255,255,0.5)" : "1px solid rgba(255,255,255,0.08)", transform: isActive ? "scale(1.15)" : "scale(1)" }}>
                       {word.word}
                     </span>
                   );
