@@ -222,11 +222,6 @@ export async function recordCanvasVideo(params: {
   stream.addTrack(destination.stream.getAudioTracks()[0]);
 
   const recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 6_000_000 } : { videoBitsPerSecond: 6_000_000 });
-  const log = (message: string) => {
-    const holder = window as unknown as { __exportLog?: string[] };
-    holder.__exportLog = holder.__exportLog ?? [];
-    holder.__exportLog.push(`${Math.round(performance.now())} ${message}`);
-  };
   const chunks: BlobPart[] = [];
   recorder.ondataavailable = (event) => {
     if (event.data && event.data.size > 0) chunks.push(event.data);
@@ -235,25 +230,19 @@ export async function recordCanvasVideo(params: {
   const totalSeconds = Math.max(1, duration);
   const started = Date.now();
 
-  log("about to start recorder");
   try {
     recorder.start(250);
-  } catch (error) {
-    log(`start threw: ${String(error)}`);
-    throw error;
+  } catch {
+    throw new Error("EXPORT_NO_STREAM");
   }
-  log("recorder started");
 
   onProgress(0.02, "Video record ho raha hai — screen band na karo");
 
   await new Promise<void>((resolve, reject) => {
-    log("loop promise start");
     let finished = false;
-    let frames = 0;
     const finish = () => {
       if (finished) return;
       finished = true;
-      log("finish called");
       window.clearInterval(timer);
       window.clearTimeout(safety);
       try {
@@ -266,8 +255,6 @@ export async function recordCanvasVideo(params: {
 
     const drawFrame = () => {
       if (finished) return;
-      frames += 1;
-      if (frames < 4) log(`frame ${frames} elapsed=${((Date.now() - started) / 1000).toFixed(2)}`);
       if (signal?.aborted) {
         finish();
         reject(new Error("EXPORT_CANCELLED"));
