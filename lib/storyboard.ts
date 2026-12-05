@@ -2,6 +2,7 @@ import { Project, Scene, ToneId, Transition, uid } from "./types";
 
 const TONE_CYCLE: ToneId[] = ["sunset", "mint", "ocean", "sand", "night", "rose"];
 const TRANSITIONS: Transition[] = ["fade", "slide", "zoom", "fade", "slide"];
+const VISUAL_TYPES: Scene["visualType"][] = ["hero-title", "stats-chart", "step-cards", "code-terminal", "split-comparison"];
 
 const EMOJI_HINTS: [RegExp, string][] = [
   [/coffee|tea|breakfast|break fast/i, "☕"],
@@ -80,6 +81,8 @@ export function buildScenes(basePrompt: string, userText: string, existing?: Sce
       caption,
       transition,
       voiceover: caption,
+      visualType: VISUAL_TYPES[index % VISUAL_TYPES.length],
+      visualData: index === 1 ? { items: [{ label: "Before", value: "Manual" }, { label: "AI", value: "10s" }] } : index === 3 ? { lines: ["// ai explainer", "const scenes = director.plan(prompt);"] } : undefined,
     });
   });
 

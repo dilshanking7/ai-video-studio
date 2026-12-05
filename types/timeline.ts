@@ -26,6 +26,15 @@ export interface VideoTimeline {
     transitionIn: TransitionIn;
     colorFilter: ColorFilter;
     emotionTag: EmotionTag;
+    visualType?: "hero-title" | "stats-chart" | "step-cards" | "code-terminal" | "split-comparison";
+    visualData?: {
+      items?: { label: string; value: string | number; note?: string }[];
+      lines?: string[];
+      before?: string;
+      after?: string;
+      metric?: number;
+      metricLabel?: string;
+    };
   }>;
   captions: Array<{
     word: string;

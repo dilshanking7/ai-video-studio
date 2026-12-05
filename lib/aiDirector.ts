@@ -112,7 +112,9 @@ export async function requestTimelineEdit(input: ChatEditInput): Promise<ChatEdi
     }));
 
     const prompt = [
-      "Tu ek video timeline director hai. Neeche current JSON timeline aur user ka request hai.",
+      "Tu ek video timeline director hai (Veed/Claude level). Neeche current JSON timeline aur user ka request hai.",
+      "Explainer jaisa request ho to 4-5 distinct scenes banao: Hook, Problem, How it works, Future, Outro — har clip ka visualType alag (hero-title/stats-chart/step-cards/code-terminal/split-comparison).",
+      "Har clip ke liye ek narration script likho jo captions me ho aur raw prompt ka copy-paste na ho.",
       "Sirf JSON ke bahar kuch mat likhna. User ke request ke hisaab se timeline ko update karo:",
       "- 'slow-mo' = playbackRate 0.5, 'punch-in/zoom' = zoomEffect, 'background blur' = backgroundConfig.type 'blur'",
       "- 'captions green' = captions ka highlightColor '#22C55E', 'captions off' = captions: []",

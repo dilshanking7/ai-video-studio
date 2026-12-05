@@ -184,7 +184,8 @@ export function timelineFromAutoEdit(params: {
 }
 
 export function timelineToScenes(timeline: VideoTimeline, videoAssetId?: string): Scene[] {
-  return timeline.clips.map((clip) => ({
+  const FALLBACK_VISUALS: Scene["visualType"][] = ["hero-title", "stats-chart", "step-cards", "code-terminal", "split-comparison"];
+  return timeline.clips.map((clip, index) => ({
     id: clip.id,
     title: `Clip ${timeline.clips.indexOf(clip) + 1}`,
     prompt: captionText(timeline.captions.filter((c) => c.startFrame >= clip.startFrame && c.endFrame <= clip.endFrame)) ||
@@ -203,6 +204,8 @@ export function timelineToScenes(timeline: VideoTimeline, videoAssetId?: string)
     filter: filterFor(clip),
     sfx: clip.emotionTag === "hype" ? "whoosh" : clip.emotionTag === "emotional" ? "soft" : "none",
     zoom: zoomFor(clip),
+    visualType: clip.visualType ?? FALLBACK_VISUALS[index % FALLBACK_VISUALS.length],
+    visualData: clip.visualData,
   }));
 }
 

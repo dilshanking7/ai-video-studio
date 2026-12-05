@@ -37,6 +37,9 @@ export const VideoComposition: React.FC<VideoCompositionProps> = ({ project, sho
               videoUrl: scene.assetId ? urls.get(scene.assetId) : undefined,
               zoom: scene.zoom,
               filter: scene.filter,
+              visualType: scene.visualType,
+              visualData: scene.visualData,
+              narration: scene.voiceover,
             }}
             words={
               project.timeline

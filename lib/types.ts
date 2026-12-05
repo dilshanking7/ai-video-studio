@@ -8,6 +8,17 @@ export type SfxType = "pop" | "whoosh" | "soft" | "none";
 
 export type BackgroundMode = "none" | "blur" | "cutout";
 
+export type VisualType = "hero-title" | "stats-chart" | "step-cards" | "code-terminal" | "split-comparison";
+
+export interface VisualData {
+  items?: { label: string; value: string | number; note?: string }[];
+  lines?: string[];
+  before?: string;
+  after?: string;
+  metric?: number;
+  metricLabel?: string;
+}
+
 export interface Scene {
   id: string;
   title: string;
@@ -25,6 +36,8 @@ export interface Scene {
   filter?: string;
   sfx?: SfxType;
   zoom?: number;
+  visualType?: VisualType;
+  visualData?: VisualData;
 }
 
 export interface Asset {

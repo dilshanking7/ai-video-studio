@@ -40,6 +40,7 @@ function StudioInner() {
   const [hasKeys, setHasKeys] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportFormat, setExportFormat] = useState<"mp4" | "webm">("mp4");
+  const [voiceover, setVoiceover] = useState(false);
   const [progress, setProgress] = useState(0);
   const [busyLabel, setBusyLabel] = useState("");
   const [autoEditBusy, setAutoEditBusy] = useState(false);
@@ -354,6 +355,32 @@ function StudioInner() {
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            onClick={async () => {
+              if (voiceover) {
+                window.speechSynthesis?.cancel();
+                setVoiceover(false);
+                return;
+              }
+              const { isSpeechAvailable, speakScenes } = await import("@/lib/tts");
+              if (!isSpeechAvailable()) return;
+              setVoiceover(true);
+              speakScenes(project?.scenes ?? [], {
+                onEnd: () => setVoiceover(false),
+                onError: () => setVoiceover(false),
+              });
+            }}
+            title="Voiceover: scene narration bol ke chillati hai"
+            className={`hidden rounded-lg border px-2 py-1.5 text-[11px] sm:block ${
+              voiceover
+                ? "border-amber-400/40 bg-amber-400/10 text-amber-200"
+                : "border-white/10 text-white/45 hover:text-white/80"
+            }`}
+          >
+            {voiceover ? "🔊 On" : "🔇 Voiceover"}
+          </button>
 
           <button
             type="button"

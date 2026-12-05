@@ -1,6 +1,7 @@
 import React from "react";
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig, Video } from "remotion";
 import { toneOf } from "./tones";
+import type { VisualData, VisualType } from "@/lib/types";
 
 interface Word {
   word: string;
@@ -20,12 +21,44 @@ interface SceneViewProps {
     videoUrl?: string;
     zoom?: number;
     filter?: string;
+    visualType?: VisualType;
+    visualData?: VisualData;
+    narration?: string;
   };
   words?: Word[];
   clipStartFrame?: number;
   durationInFrames: number;
   progressStart?: number;
   showCaption?: boolean;
+}
+
+const TONES: Record<string, { from: string; to: string; glow: string; text: string; muted: string }> = {
+  sunset: { from: "#1b1030", to: "#3b1d2e", glow: "#fb923c", text: "#fff7ed", muted: "rgba(255,255,255,0.66)" },
+  mint: { from: "#06231f", to: "#0b2f2a", glow: "#34d399", text: "#ecfdf5", muted: "rgba(255,255,255,0.66)" },
+  ocean: { from: "#071a2b", to: "#0b2540", glow: "#38bdf8", text: "#f0f9ff", muted: "rgba(255,255,255,0.66)" },
+  sand: { from: "#1f1a12", to: "#2e2618", glow: "#fbbf24", text: "#fffbeb", muted: "rgba(255,255,255,0.66)" },
+  night: { from: "#07070f", to: "#101024", glow: "#818cf8", text: "#f8fafc", muted: "rgba(255,255,255,0.66)" },
+  rose: { from: "#1e0d16", to: "#33131f", glow: "#fb7185", text: "#fff1f2", muted: "rgba(255,255,255,0.66)" },
+};
+
+const tone = (name: string) => TONES[name] ?? TONES.sunset;
+
+function Grid({ frame }: { frame: number }) {
+  return (
+    <AbsoluteFill style={{ opacity: 0.35 }}>
+      <svg width="100%" height="100%" viewBox="0 0 1080 1920" preserveAspectRatio="xMidYMid slice">
+        {Array.from({ length: 12 }).map((_, i) => (
+          <line key={`v${i}`} x1={i * 100} y1="0" x2={i * 100} y2="1920" stroke="rgba(255,255,255,0.05)" strokeWidth="1" />
+        ))}
+        {Array.from({ length: 20 }).map((_, i) => (
+          <line key={`h${i}`} x1="0" y1={i * 100} x2="1080" y2={i * 100} stroke="rgba(255,255,255,0.04)" strokeWidth="1" />
+        ))}
+        <circle cx={180 + Math.sin(frame / 60) * 40} cy={240} r={120} fill="rgba(255,255,255,0.05)" />
+        <circle cx={900} cy={520} r={90} fill="rgba(255,255,255,0.04)" />
+        <circle cx={300} cy={1520} r={150} fill="rgba(255,255,255,0.035)" />
+      </svg>
+    </AbsoluteFill>
+  );
 }
 
 export const SceneView: React.FC<SceneViewProps> = ({
@@ -38,63 +71,241 @@ export const SceneView: React.FC<SceneViewProps> = ({
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const tone = toneOf(scene.tone);
+  const pal = tone(scene.tone);
+  const layout: VisualType = scene.visualType ?? "hero-title";
+  const data = scene.visualData;
 
-  const entry = spring({
-    frame,
-    fps,
-    config: { damping: 180, stiffness: 220, mass: 0.6 },
-  });
+  const entry = spring({ frame, fps, config: { damping: 180, stiffness: 220, mass: 0.6 } });
   const exitStart = Math.max(0, durationInFrames - Math.floor(fps * 0.35));
-  const exit = interpolate(frame, [exitStart, durationInFrames], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const opacity = interpolate(exit, [0, 1], [1, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
+  const exit = interpolate(frame, [exitStart, durationInFrames], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const opacity = interpolate(exit, [0, 1], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const pop = 0.97 + entry * 0.03;
   const slideY = (1 - entry) * 26;
   const blur = interpolate(entry, [0, 1], [10, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const float = Math.sin(frame / 22) * 6;
-  const emotionalZoom = scene.zoom && scene.zoom > 1 ? scene.zoom : 1;
-
   const progressValue = Math.min(1, Math.max(0, progressStart + (durationInFrames > 0 ? frame / durationInFrames : 0)));
-  const activeIndex = words.findIndex(
-    (word) => frame >= word.startFrame - clipStartFrame && frame < word.endFrame - clipStartFrame
+  const activeIndex = words.findIndex((word) => frame >= word.startFrame - clipStartFrame && frame < word.endFrame - clipStartFrame);
+  const active = activeIndex >= 0 ? activeIndex : -1;
+  const float = Math.sin(frame / 22) * 6;
+  const zoom = scene.zoom && scene.zoom > 1 ? scene.zoom : 1;
+
+  const progress = durationInFrames > 1 ? frame / (durationInFrames - 1) : 0;
+
+  const heroTitle = (title: string) => (
+    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "0.02em", maxWidth: "92%" }}>
+      {title.split(" ").map((word, index) => {
+        const local = frame - index * 3;
+        const s = spring({ frame: local, fps, config: { damping: 160, stiffness: 240 } });
+        return (
+          <span
+            key={`${word}-${index}`}
+            style={{
+              fontSize: 118,
+              fontWeight: 900,
+              letterSpacing: "-0.03em",
+              color: index === 0 ? "#fff" : "rgba(255,255,255,0.92)",
+              textShadow: `0 0 40px ${pal.glow}66`,
+              transform: `translateY(${(1 - s) * 40}px) scale(${0.9 + s * 0.1})`,
+              opacity: s,
+            }}
+          >
+            {word}
+          </span>
+        );
+      })}
+    </div>
   );
-  const activeIndexSafe = activeIndex >= 0 ? activeIndex : -1;
-  const bounce = Math.sin(frame / 7) * 4;
+
+  const stats = (d: VisualData | undefined) => {
+    const items = d?.items?.length ? d.items : [
+      { label: "Speed", value: "3.2x" },
+      { label: "Cost", value: "$0" },
+      { label: "Time", value: "2s" },
+    ];
+    const metric = d?.metric ?? 100;
+    const metricLabel = d?.metricLabel ?? "SCALE";
+    const count = interpolate(frame, [0, Math.min(60, Math.floor(durationInFrames / 2))], [0, metric], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+    return (
+      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", gap: "6%" }}>
+        <div style={{ position: "absolute", top: "16%", fontSize: 120, fontWeight: 900, color: "#fff", textShadow: `0 0 40px ${pal.glow}88` }}>
+          {count.toFixed(0)}
+          <span style={{ fontSize: 44, color: pal.muted }}>{d?.metricLabel ? "" : "%"}</span>
+        </div>
+        <div style={{ display: "flex", alignItems: "flex-end", gap: 28, height: "42%", marginTop: "12%" }}>
+          {items.map((item, index) => {
+            const target = typeof item.value === "number" ? item.value : 1;
+            const height = interpolate(frame, [index * 8, 50 + index * 8], [0, Math.max(12, target)], {
+              extrapolateLeft: "clamp",
+              extrapolateRight: "clamp",
+            });
+            return (
+              <div key={item.label} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+                <div
+                  style={{
+                    width: 96,
+                    borderRadius: 14,
+                    background: `linear-gradient(180deg, ${pal.glow}, ${pal.glow}66)`,
+                    height: `${Math.max(8, (height / Math.max(1, metric)) * 100)}%`,
+                    transform: `scaleY(${interpolate(frame, [index * 8, 50 + index * 8], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })})`,
+                    transformOrigin: "bottom",
+                  }}
+                />
+                <div style={{ color: pal.text, fontSize: 24, fontWeight: 700 }}>{item.label}</div>
+              </div>
+            );
+          })}
+        </div>
+        <div style={{ position: "absolute", bottom: "24%", color: pal.muted, fontSize: 24 }}>{metricLabel}</div>
+      </AbsoluteFill>
+    );
+  };
+
+  const steps = (d: VisualData | undefined) => {
+    const cards = d?.items?.length ? d.items : [
+      { label: "Hook", value: "01" },
+      { label: "How it works", value: "02" },
+      { label: "Future", value: "03" },
+    ];
+    return (
+      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", gap: 26 }}>
+        {cards.map((card, index) => {
+          const s = spring({ frame: frame - index * 14, fps, config: { damping: 170, stiffness: 190 } });
+          return (
+            <div
+              key={card.label}
+              style={{
+                width: 300,
+                padding: "34px 28px",
+                borderRadius: 22,
+                background: "rgba(255,255,255,0.07)",
+                border: "1px solid rgba(255,255,255,0.16)",
+                backdropFilter: "blur(18px)",
+                transform: `translateX(${(1 - s) * -90}px) translateY(${(1 - s) * 40}px) scale(${0.92 + s * 0.08})`,
+                opacity: s,
+                boxShadow: "0 24px 60px rgba(0,0,0,0.35)",
+              }}
+            >
+              <div style={{ fontSize: 40, fontWeight: 900, color: pal.glow }}>{card.value}</div>
+              <div style={{ marginTop: 12, fontSize: 32, fontWeight: 800, color: "#fff" }}>{card.label}</div>
+              <div style={{ marginTop: 8, fontSize: 20, color: pal.muted }}>{card.note ?? "Auto-generated beat"}</div>
+            </div>
+          );
+        })}
+      </AbsoluteFill>
+    );
+  };
+
+  const terminal = (d: VisualData | undefined) => {
+    const lines = d?.lines?.length ? d.lines : ["const video = await ai.generate({", "  prompt: 'explain AI simply',", "  motion: 'cinematic'", "});", "// done"];
+    const full = lines.join("\n");
+    const visible = full.slice(0, Math.floor(progress * full.length));
+    return (
+      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center" }}>
+        <div
+          style={{
+            width: "82%",
+            borderRadius: 18,
+            background: "rgba(8,10,16,0.92)",
+            border: "1px solid rgba(120,160,255,0.25)",
+            boxShadow: "0 30px 80px rgba(0,0,0,0.55), 0 0 60px rgba(90,140,255,0.12)",
+            overflow: "hidden",
+            fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+          }}
+        >
+          <div style={{ display: "flex", gap: 8, padding: "14px 18px", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+            <span style={{ width: 12, height: 12, borderRadius: 99, background: "#ff5f57" }} />
+            <span style={{ width: 12, height: 12, borderRadius: 99, background: "#febc2e" }} />
+            <span style={{ width: 12, height: 12, borderRadius: 99, background: "#28c840" }} />
+            <span style={{ marginLeft: 12, color: "rgba(255,255,255,0.45)", fontSize: 18 }}>ai-studio — bash</span>
+          </div>
+          <div style={{ padding: "22px 24px", color: "#c9d6ff", fontSize: 26, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
+            {visible}
+            <span style={{ color: pal.glow }}>▍</span>
+          </div>
+        </div>
+      </AbsoluteFill>
+    );
+  };
+
+  const compare = (d: VisualData | undefined) => {
+    const before = d?.before ?? "Old way";
+    const after = d?.after ?? "AI way";
+    const split = interpolate(frame, [0, Math.min(70, Math.floor(durationInFrames / 2))], [0, 1], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+    return (
+      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", gap: 0 }}>
+        <AbsoluteFill style={{ width: `${50 - split * 48}%`, height: "80%", borderRadius: 20, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.12)", padding: 28 }}>
+          <div style={{ color: "#fca5a5", fontSize: 26, fontWeight: 800 }}>BEFORE</div>
+          <div style={{ color: "#fff", fontSize: 40, fontWeight: 900, marginTop: 12 }}>{before}</div>
+        </AbsoluteFill>
+        <AbsoluteFill style={{ position: "absolute", left: `${50 - split * 48}%`, top: "8%", bottom: "8%", width: 3, background: pal.glow }} />
+        <AbsoluteFill style={{ width: `${50 - split * 48}%`, height: "80%", borderRadius: 20, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.14)", padding: 28, marginLeft: `${split * 48}%` }}>
+          <div style={{ color: pal.glow, fontSize: 26, fontWeight: 800 }}>AFTER</div>
+          <div style={{ color: "#fff", fontSize: 40, fontWeight: 900, marginTop: 12 }}>{after}</div>
+        </AbsoluteFill>
+      </AbsoluteFill>
+    );
+  };
+
+  const renderLayout = () => {
+    switch (layout) {
+      case "stats-chart":
+        return stats(data);
+      case "step-cards":
+        return steps(data);
+      case "code-terminal":
+        return terminal(data);
+      case "split-comparison":
+        return compare(data);
+      default:
+        return (
+          <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 30 }}>
+            {heroTitle(scene.title)}
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", justifyContent: "center" }}>
+              {(data?.items?.slice(0, 4).map((item) => item.label) ?? [
+                "Real AI",
+                "Zero cost",
+                "100% browser",
+              ]).map((badge, index) => {
+                const s = spring({ frame: frame - index * 12, fps, config: { damping: 180, stiffness: 200 } });
+                return (
+                  <div
+                    key={`${badge}-${index}`}
+                    style={{
+                      padding: "12px 22px",
+                      borderRadius: 999,
+                      background: "rgba(255,255,255,0.08)",
+                      border: "1px solid rgba(255,255,255,0.18)",
+                      color: pal.text,
+                      fontSize: 24,
+                      fontWeight: 600,
+                      transform: `translateY(${(1 - s) * -30}px) scale(${0.9 + s * 0.1})`,
+                      opacity: s,
+                    }}
+                  >
+                    {badge}
+                  </div>
+                );
+              })}
+            </div>
+          </AbsoluteFill>
+        );
+    }
+  };
 
   return (
     <AbsoluteFill
       style={{
-        background: `linear-gradient(155deg, ${tone.from} 0%, ${tone.to} 55%, ${tone.from} 100%)`,
+        background: `linear-gradient(155deg, ${pal.from} 0%, ${pal.to} 55%, ${pal.from} 100%)`,
         opacity,
       }}
     >
-      {/* animated SVG shapes + bar chart */}
-      <AbsoluteFill style={{ opacity: 0.55 }}>
-        <svg width="100%" height="100%" viewBox="0 0 1080 1920" preserveAspectRatio="xMidYMid slice">
-          <circle cx={180 + Math.sin(frame / 60) * 40} cy={240} r={120} fill="rgba(255,255,255,0.05)" />
-          <circle cx={880} cy={560} r={80} fill="rgba(255,255,255,0.04)" />
-          <circle cx={300} cy={1500} r={150} fill="rgba(255,255,255,0.035)" />
-          <g opacity="0.16">
-            {Array.from({ length: 7 }).map((_, index) => (
-              <rect
-                key={index}
-                x={120 + index * 110}
-                y={1600 - Math.sin((frame + index * 20) / 40) * 60}
-                width={44}
-                height={240 + Math.cos((frame + index * 17) / 50) * 90}
-                rx={12}
-                fill={index === activeIndexSafe ? "#F59E0B" : "#ffffff"}
-              />
-            ))}
-          </g>
-        </svg>
-      </AbsoluteFill>
+      <Grid frame={frame} />
+      <AbsoluteFill style={{ background: `radial-gradient(circle at 30% 18%, ${pal.glow}33 0%, transparent 55%)` }} />
 
       {scene.videoUrl ? (
         <AbsoluteFill style={{ background: "#0b0b0f" }}>
@@ -105,56 +316,18 @@ export const SceneView: React.FC<SceneViewProps> = ({
               height: "100%",
               objectFit: "cover",
               filter: scene.filter && scene.filter !== "none" ? scene.filter : "none",
-              transform: `scale(${emotionalZoom * (1 + (entry - 0.5) * 0.01)})`,
+              transform: `scale(${zoom})`,
               transformOrigin: "50% 50%",
             }}
           />
-          <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.15) 0%, rgba(0,0,0,0) 38%, rgba(0,0,0,0.72) 100%)" }} />
+          <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.1) 0%, rgba(0,0,0,0) 38%, rgba(0,0,0,0.72) 100%)" }} />
         </AbsoluteFill>
       ) : (
-        <AbsoluteFill style={{ background: `linear-gradient(155deg, ${tone.from} 0%, ${tone.to} 55%, ${tone.from} 100%)` }}>
-          <AbsoluteFill style={{ background: `radial-gradient(circle at 28% 18%, ${tone.glow} 0%, transparent 58%)` }} />
-          <AbsoluteFill style={{ transform: `scale(${0.96 + entry * 0.04})`, transformOrigin: "50% 55%" }}>
-            <AbsoluteFill
-              style={{
-                width: "72%",
-                aspectRatio: "1",
-                borderRadius: "999px",
-                background: tone.glow,
-                filter: "blur(80px)",
-                top: "4%",
-                left: "-20%",
-                opacity: 0.3,
-                transform: `translateX(${float * 0.5}px)`,
-              }}
-            />
-            <AbsoluteFill
-              style={{
-                width: "58%",
-                aspectRatio: "1",
-                borderRadius: "999px",
-                background: tone.glow,
-                filter: "blur(90px)",
-                bottom: "4%",
-                right: "-24%",
-                opacity: 0.22,
-                transform: `translateY(${-float * 0.5}px)`,
-              }}
-            />
-          </AbsoluteFill>
-          {scene.imageUrl ? (
-            <AbsoluteFill style={{ opacity: 0.55 }}>
-              <img
-                src={scene.imageUrl}
-                alt=""
-                style={{ width: "100%", height: "100%", objectFit: "cover", filter: "saturate(1.1) contrast(1.05)" }}
-              />
-            </AbsoluteFill>
-          ) : null}
+        <AbsoluteFill style={{ transform: `scale(${0.96 + entry * 0.04})`, transformOrigin: "50% 55%" }}>
+          {renderLayout()}
         </AbsoluteFill>
       )}
 
-      {/* Veed-style top progress bar */}
       <AbsoluteFill style={{ position: "absolute", top: 0, left: 0, right: 0, height: 6, background: "rgba(255,255,255,0.08)", zIndex: 30 }}>
         <AbsoluteFill
           style={{
@@ -165,61 +338,43 @@ export const SceneView: React.FC<SceneViewProps> = ({
         />
       </AbsoluteFill>
 
-      {/* bouncing emoji */}
-      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", paddingTop: "10%", zIndex: 20 }}>
-        <div
-          style={{
-            fontSize: 210,
-            transform: `translateY(${bounce}px) scale(${pop})`,
-            filter: `drop-shadow(0 24px 40px rgba(0,0,0,0.45)) blur(${blur}px)`,
-          }}
-        >
-          {scene.emoji}
-        </div>
-      </AbsoluteFill>
-
-      {/* Veed-style lower-third title card */}
-      <AbsoluteFill style={{ alignItems: "center", justifyContent: "flex-end", padding: "0 7% 26%", zIndex: 20 }}>
+      <AbsoluteFill style={{ alignItems: "center", justifyContent: "flex-end", padding: "0 7% 24%", zIndex: 20 }}>
         <div
           style={{
             width: "100%",
-            padding: "3.5% 5%",
-            borderRadius: 20,
+            padding: "3% 4.5%",
+            borderRadius: 18,
             background: "rgba(9,9,11,0.55)",
             border: "1px solid rgba(255,255,255,0.14)",
             backdropFilter: "blur(14px)",
-            transform: `translateY(${slideY}px) scale(${0.98 + entry * 0.02})`,
+            transform: `translateY(${slideY}px)`,
             opacity,
           }}
         >
-          <div style={{ fontSize: 46, fontWeight: 800, color: "#fff", letterSpacing: "-0.02em", lineHeight: 1.1 }}>
-            {scene.title}
-          </div>
-          <div style={{ marginTop: 6, fontSize: 22, color: "rgba(255,255,255,0.66)" }}>{scene.prompt}</div>
+          <div style={{ fontSize: 42, fontWeight: 800, color: "#fff", letterSpacing: "-0.02em" }}>{scene.title}</div>
+          <div style={{ marginTop: 4, fontSize: 20, color: "rgba(255,255,255,0.66)" }}>{scene.prompt}</div>
         </div>
       </AbsoluteFill>
 
-      {/* kinetic captions: active word highlight box + emojis */}
       {showCaption ? (
-        <AbsoluteFill style={{ alignItems: "center", justifyContent: "flex-end", padding: "0 6% 12%", zIndex: 21 }}>
+        <AbsoluteFill style={{ alignItems: "center", justifyContent: "flex-end", padding: "0 6% 11%", zIndex: 21 }}>
           {words.length > 0 ? (
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 6, maxWidth: "94%" }}>
               {words.map((word, index) => {
-                const isActive = index === activeIndexSafe;
-                const isPast = index < activeIndexSafe;
+                const isActive = index === active;
+                const isPast = index < active;
                 return (
                   <span
                     key={`${word.word}-${index}`}
                     style={{
-                      position: "relative",
                       padding: "2% 4%",
                       borderRadius: 10,
-                      fontSize: 34,
+                      fontSize: 32,
                       fontWeight: isActive ? 800 : 600,
                       color: isActive ? "#0b0b0f" : isPast ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.9)",
                       background: isActive ? "linear-gradient(180deg, #FBBF24, #F59E0B)" : "rgba(0,0,0,0.28)",
                       border: isActive ? "1px solid rgba(255,255,255,0.5)" : "1px solid rgba(255,255,255,0.08)",
-                      transform: isActive ? `scale(${1.08 + Math.sin(frame / 9) * 0.03})` : "scale(1)",
+                      transform: isActive ? `scale(${1.06 + Math.sin(frame / 9) * 0.03})` : "scale(1)",
                     }}
                   >
                     {word.word}
@@ -233,22 +388,17 @@ export const SceneView: React.FC<SceneViewProps> = ({
                 background: "rgba(0,0,0,0.4)",
                 border: "1px solid rgba(255,255,255,0.16)",
                 borderRadius: 999,
-                padding: "2.2% 5%",
+                padding: "2% 5%",
                 color: "#fff",
-                fontSize: 32,
+                fontSize: 30,
                 fontWeight: 600,
-                textAlign: "center",
                 maxWidth: "92%",
+                textAlign: "center",
               }}
             >
               {scene.caption}
             </div>
           )}
-          {activeIndexSafe >= 0 ? (
-            <div style={{ marginTop: 6, fontSize: 40 }}>
-              {activeIndexSafe % 3 === 0 ? "✨" : activeIndexSafe % 3 === 1 ? "🔥" : "👀"}
-            </div>
-          ) : null}
         </AbsoluteFill>
       ) : null}
     </AbsoluteFill>

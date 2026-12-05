@@ -44,6 +44,24 @@ function validateScene(raw: unknown, index: number): Scene | null {
   const tone = TONE_IDS.includes(item.tone as ToneId) ? (item.tone as ToneId) : TONE_IDS[index % TONE_IDS.length];
   const transition = ["fade", "slide", "zoom"].includes(item.transition as string) ? (item.transition as Scene["transition"]) : "fade";
 
+  const visualTypes: Scene["visualType"][] = ["hero-title", "stats-chart", "step-cards", "code-terminal", "split-comparison"];
+  const rawVisual = typeof item.visualType === "string" ? item.visualType : "";
+  const visualType: Scene["visualType"] = visualTypes.includes(rawVisual as Scene["visualType"])
+    ? (rawVisual as Scene["visualType"])
+    : visualTypes[index % visualTypes.length];
+
+  const items = Array.isArray(item.items)
+    ? (item.items as { label?: string; value?: string | number; note?: string }[]).map((entry) => ({
+        label: String(entry?.label ?? "").slice(0, 40),
+        value: entry?.value ?? "",
+        note: entry?.note ? String(entry.note).slice(0, 80) : undefined,
+      })).filter((entry) => entry.label)
+    : undefined;
+
+  const narration =
+    (typeof item.narration === "string" && item.narration ? item.narration : typeof item.voiceover === "string" ? item.voiceover : title)
+      .slice(0, 300) || title;
+
   return {
     id: typeof item.id === "string" && item.id ? item.id : uid("s"),
     title: title.slice(0, 60),
@@ -53,8 +71,17 @@ function validateScene(raw: unknown, index: number): Scene | null {
     emoji: typeof item.emoji === "string" && item.emoji ? item.emoji.slice(0, 8) : "✨",
     caption: (typeof item.caption === "string" && item.caption ? item.caption : title).slice(0, 140),
     transition,
-    voiceover: (typeof item.voiceover === "string" && item.voiceover ? item.voiceover : title).slice(0, 240),
+    voiceover: narration,
     imageUrl: typeof item.imageUrl === "string" ? item.imageUrl : undefined,
+    visualType,
+    visualData: {
+      items: items?.length ? items : undefined,
+      lines: Array.isArray(item.lines) ? (item.lines as string[]).map((line) => String(line).slice(0, 120)).slice(0, 12) : undefined,
+      before: typeof item.before === "string" ? item.before.slice(0, 80) : undefined,
+      after: typeof item.after === "string" ? item.after.slice(0, 80) : undefined,
+      metric: typeof item.metric === "number" ? item.metric : undefined,
+      metricLabel: typeof item.metricLabel === "string" ? item.metricLabel.slice(0, 40) : undefined,
+    },
   };
 }
 
@@ -67,7 +94,10 @@ function validateScenes(raw: unknown): Scene[] {
 
 function buildSystemPrompt(project: Project): string {
   return [
-    "Tu ek senior AI video director hai. User ke prompt ke hisaab se video scenes banao.",
+    "Tu ek senior AI video director hai (Claude Artifacts / Veed level). User ke prompt ke hisaab se 4-5 dynamic motion-graphics scenes banao.",
+  "Har scene ka visualType ek alag raho: hero-title | stats-chart | step-cards | code-terminal | split-comparison. Same type dobara mat use karo jab tak 5 options nahi khatam nahi hote.",
+  "Scene ki narration alag likho (voiceover ke liye) — user ke raw prompt ko copy-paste mat karo. Hooks, numbers aur catchy Hinglish/English lines use karo.",
+  "stats-chart ke liye items [{label, value, note?}], code-terminal ke liye lines [string], split-comparison ke liye before/after bhejo.",
     "",
     "Rules:",
     "- Max 8 scenes. Har scene 1.5-8 second ka.",
@@ -78,8 +108,7 @@ function buildSystemPrompt(project: Project): string {
     "- Sirf JSON return karo, koi commentary nahi.",
     "",
     "Output format (strictly):",
-    '{"message": "short Hinglish line kya banaya", "scenes": [{"title": "...", "prompt": "...", "duration": 4, "tone": "sunset", "emoji": "☕", "caption": "...", "transition": "fade"}]}',
-    "",
+    '{"message": "short Hinglish line kya banaya", "scenes": [{"title": "...", "prompt": "...", "duration": 4, "tone": "sunset", "emoji": "☕", "caption": "...", "transition": "fade", "visualType": "stats-chart", "voiceover": "narration line yahan", "items": [{"label": "AI", "value": "5x"}]}]}', "",
     "Current project:",
     `Name: ${project.name}`,
     `Ratio: ${project.ratio}`,
