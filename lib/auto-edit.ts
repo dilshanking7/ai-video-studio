@@ -98,7 +98,7 @@ export async function runAutoEdit(options: AutoEditOptions): Promise<AutoEditRes
 
   if (doTranscribe) {
     try {
-      const result = await transcribeAudio({ audioUrl, groqKey: options.groqKey, onProgress });
+      const result = await transcribeAudio({ audioUrl, groqKey: options.groqKey, allowSpeech: false, onProgress });
       transcript = result.segments;
       words = result.words;
       if (transcript.length === 0) {

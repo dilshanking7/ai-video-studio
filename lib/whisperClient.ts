@@ -157,6 +157,7 @@ export async function transcribeWithSpeech(
 export async function transcribeAudio(params: {
   audioUrl: string;
   groqKey?: string;
+  allowSpeech?: boolean;
   onProgress?: (message: string) => void;
 }): Promise<TranscriptionResult> {
   if (params.groqKey) {
@@ -165,7 +166,7 @@ export async function transcribeAudio(params: {
     return transcribeWithGroq(await response.blob(), params.groqKey, params.onProgress);
   }
 
-  if (getSpeechRecognition()) {
+  if (params.allowSpeech !== false && getSpeechRecognition()) {
     return transcribeWithSpeech(params.onProgress);
   }
 
