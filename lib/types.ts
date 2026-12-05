@@ -36,12 +36,15 @@ export interface Asset {
   duration?: number;
 }
 
+import type { VideoTimeline } from "@/types/timeline";
+
 export interface Project {
   id: string;
   name: string;
   ratio: Ratio;
   prompt: string;
   scenes: Scene[];
+  timeline?: VideoTimeline;
   autoCaptions: boolean;
   createdAt: number;
   updatedAt: number;

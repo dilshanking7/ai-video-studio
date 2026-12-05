@@ -10,6 +10,7 @@ import { ChatPanel } from "@/components/studio/ChatPanel";
 import { SceneTimeline } from "@/components/studio/SceneTimeline";
 import { SettingsModal } from "@/components/studio/SettingsModal";
 import { UploadPanel } from "@/components/UploadPanel";
+import { SegmentedVideo } from "@/components/SegmentedVideo";
 import { readKeySummary, requestScenes } from "@/lib/ai";
 import { addAsset, assetError } from "@/lib/assets";
 import { extractAudioTrack } from "@/lib/audio-extract";
@@ -18,7 +19,9 @@ import { createProjectFromPrompt, totalDuration } from "@/lib/storyboard";
 import { exportVideo, downloadBlob } from "@/lib/canvas-export";
 import { friendlyError } from "@/lib/errors";
 import { getActiveProjectId, getProject, saveProject, setActiveProject } from "@/lib/store";
-import { uid, type Asset, type ChatMessage, type Project } from "@/lib/types";
+import { requestTimelineEdit } from "@/lib/aiDirector";
+  import { timelineFromAutoEdit, timelineToScenes } from "@/lib/timeline";
+  import { uid, type Asset, type ChatMessage, type Project } from "@/lib/types";
 
 type Toast = { id: number; text: string; tone: "ok" | "error" };
 
@@ -109,17 +112,25 @@ function StudioInner() {
           onProgress: setBusyLabel,
         });
 
+        const { timeline, scenes: timelineScenes } = timelineFromAutoEdit({
+          kept: result.keptCuts,
+          transcript: result.transcript,
+          aspectRatio: project?.ratio ?? "9:16",
+          videoAssetId: videoAsset.id,
+        });
+
         setProject((prev) =>
           prev
             ? {
                 ...prev,
-                scenes: result.scenes,
+                scenes: timelineScenes,
+                timeline,
                 name: `${prev.name} · auto edit`,
                 background: prev.background ?? "none",
               }
             : prev
         );
-        setSelectedId(result.scenes[0]?.id ?? null);
+        setSelectedId(timelineScenes[0]?.id ?? null);
         notify(
           result.warning
             ? `${result.scenes.length} clips bane. ${result.warning}`
@@ -167,6 +178,25 @@ function StudioInner() {
     [notify, runAutoEditFlow]
   );
 
+  const changeBackground = (type: "original" | "blur" | "gradient" | "image") => {
+    setProject((prev) => {
+      if (!prev?.timeline) return prev;
+      const value =
+        type === "gradient"
+          ? "#111827"
+          : type === "image"
+            ? assets[0]?.url ?? ""
+            : "";
+      return {
+        ...prev,
+        timeline: {
+          ...prev.timeline,
+          backgroundConfig: { type, value },
+        },
+      };
+    });
+  };
+
   const removeAsset = useCallback((id: string) => {
     const next = assetsRef.current.filter((asset) => asset.id !== id);
     assetsRef.current = next;
@@ -193,6 +223,43 @@ function StudioInner() {
       setSending(true);
 
       try {
+        const groqKey = typeof window !== "undefined" ? window.localStorage.getItem("avs.groq") ?? "" : "";
+        const geminiKey = typeof window !== "undefined" ? window.localStorage.getItem("avs.gemini") ?? "" : "";
+        const looksLikeEdit =
+          /slow|blur|background|caption|green|zoom|punch|fast|clip [1-9]|highlight|color|emo/i.test(text);
+
+        if (project.timeline && looksLikeEdit) {
+          const edit = await requestTimelineEdit({
+            timeline: project.timeline,
+            instruction: text,
+            history,
+            provider: groqKey ? "groq" : geminiKey ? "gemini" : null,
+            apiKey: groqKey || geminiKey,
+          });
+          const videoAssetId = project.scenes.find((scene) => scene.assetId)?.assetId;
+          setProject((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  timeline: edit.timeline,
+                  scenes: timelineToScenes(edit.timeline, videoAssetId),
+                }
+              : prev
+          );
+          setSelectedId(edit.timeline.clips[0]?.id ?? null);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: uid("m"),
+              role: "assistant",
+              text: edit.message,
+              at: Date.now(),
+              model: `timeline:${edit.source}`,
+            },
+          ]);
+          return;
+        }
+
         const result = await requestScenes(project, text, history);
         setProject((prev) => (prev ? { ...prev, scenes: result.scenes } : prev));
         setSelectedId(result.scenes[0]?.id ?? null);
@@ -350,6 +417,48 @@ function StudioInner() {
                 <Film className="h-3.5 w-3.5" /> {assets.length} file
               </span>
             </div>
+
+              <div className="mb-3 flex flex-wrap items-center gap-2 px-1">
+                <label className="text-[11px] text-white/45">Background:</label>
+                <select
+                  value={project.timeline?.backgroundConfig.type ?? "original"}
+                  onChange={(event) =>
+                    changeBackground(event.target.value as "original" | "blur" | "gradient" | "image")
+                  }
+                  className="rounded-lg border border-white/10 bg-zinc-900/80 px-2 py-1 text-[11px] text-white/80"
+                >
+                  <option value="original">original</option>
+                  <option value="blur">blur</option>
+                  <option value="gradient">gradient</option>
+                  <option value="image">image</option>
+                </select>
+                {project.timeline ? (
+                  <span className="text-[11px] text-white/35">
+                    {project.timeline.clips.length} clips · {project.timeline.captions.length} words ·{" "}
+                    {project.timeline.durationInFrames} frames
+                  </span>
+                ) : null}
+              </div>
+
+              {project.timeline && project.timeline.backgroundConfig.type !== "original" ? (() => {
+                const previewAsset = assets.find((asset) => asset.kind === "video");
+                if (!previewAsset) return null;
+                return (
+                  <div className="glass mb-3 flex items-center gap-3 p-2">
+                    <div className="h-24 w-14 overflow-hidden rounded-lg">
+                      <SegmentedVideo
+                        src={previewAsset.url}
+                        background={project.timeline.backgroundConfig.type}
+                        backgroundValue={project.timeline.backgroundConfig.value}
+                      />
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-white/50">
+                      MediaPipe se live cutout preview — speaker ke peeche blur/gradient/image.
+                      Export abhi original background ke saath aata hai (cutout export agla step).
+                    </p>
+                  </div>
+                );
+              })() : null}
 
             <UploadPanel
               assets={assets}
