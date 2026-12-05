@@ -126,6 +126,12 @@ export function ChatPanel({ messages, sending, model, hasKeys, onSend, onOpenSet
           <input
             value={input}
             onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                submit();
+              }
+            }}
             placeholder="Prompt ya edit batao..."
             className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-white placeholder:text-white/30 focus:border-amber-400/40 focus:outline-none"
           />

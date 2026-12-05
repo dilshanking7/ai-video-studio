@@ -136,26 +136,30 @@ export async function requestTimelineEdit(input: ChatEditInput): Promise<ChatEdi
         },
         body: JSON.stringify({
           model: "llama-3.3-70b-versatile",
-          temperature: 0.1,
           response_format: { type: "json_object" },
+          temperature: 0.1,
           messages: [
             { role: "system", content: "Tu JSON-only reply karta hai. Sirf VideoTimeline JSON." },
             { role: "user", content: prompt },
           ],
         }),
       });
-      if (!response.ok) throw new Error(`groq ${response.status}`);
+      if (!response.ok) {
+        const detail = await response.text().catch(() => "");
+        throw new Error(`Groq HTTP ${response.status} ${response.statusText}: ${detail.slice(0, 300)}`);
+      }
       const payload = (await response.json()) as { choices?: { message?: { content?: string } }[] };
       raw = payload.choices?.[0]?.message?.content ?? "";
     } else {
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
           input.apiKey
         )}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            generationConfig: { responseMimeType: "application/json" },
             contents: [
               {
                 role: "user",
@@ -165,7 +169,10 @@ export async function requestTimelineEdit(input: ChatEditInput): Promise<ChatEdi
           }),
         }
       );
-      if (!response.ok) throw new Error(`gemini ${response.status}`);
+      if (!response.ok) {
+        const detail = await response.text().catch(() => "");
+        throw new Error(`Gemini HTTP ${response.status} ${response.statusText}: ${detail.slice(0, 300)}`);
+      }
       const payload = (await response.json()) as {
         candidates?: { content?: { parts?: { text?: string }[] } }[];
       };

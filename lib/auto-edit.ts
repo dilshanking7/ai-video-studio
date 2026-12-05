@@ -1,6 +1,6 @@
 import { analyzeAudioBuffer, type Cut } from "./audio-analysis";
 import { captionForClip, detectEmotion, effectForEmotion } from "./emotion";
-import { transcribeUrl, type TranscriptSegment } from "./transcribe";
+import { transcribeAudio, type TranscriptSegment, type WordTiming } from "./whisperClient";
 import { uid, type Scene, type ToneId } from "./types";
 
 const TONE_CYCLE: ToneId[] = ["sunset", "mint", "ocean", "sand", "night", "rose"];
@@ -10,6 +10,7 @@ export interface AutoEditOptions {
   audioUrl: string;
   videoAssetId?: string;
   doTranscribe?: boolean;
+  groqKey?: string;
   onProgress?: (message: string) => void;
 }
 
@@ -18,6 +19,7 @@ export interface AutoEditResult {
   keptCuts: Cut[];
   silences: Cut[];
   transcript: TranscriptSegment[];
+  words: WordTiming[];
   warning?: string;
 }
 
@@ -72,7 +74,7 @@ export function buildScenesFromCuts(
 }
 
 export async function runAutoEdit(options: AutoEditOptions): Promise<AutoEditResult> {
-  const { audioUrl, videoAssetId, doTranscribe = true, onProgress } = options;
+  const { audioUrl, videoAssetId, doTranscribe = true, groqKey, onProgress } = options;
 
   onProgress?.("Audio analyze ho raha hai — silence check...");
   const AudioContextClass =
@@ -91,17 +93,20 @@ export async function runAutoEdit(options: AutoEditOptions): Promise<AutoEditRes
   }
 
   let transcript: TranscriptSegment[] = [];
+  let words: WordTiming[] = [];
   let warning: string | undefined;
 
   if (doTranscribe) {
     try {
-      transcript = await transcribeUrl(audioUrl, onProgress);
+      const result = await transcribeAudio({ audioUrl, groqKey: options.groqKey, onProgress });
+      transcript = result.segments;
+      words = result.words;
       if (transcript.length === 0) {
         warning = "Koi speech nahi mili — captions ke liye video me awaaz chahiye.";
       }
     } catch (error) {
       const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-      warning = `Whisper load/run nahi hua (${detail.slice(0, 180)}) — cuts bana hain, captions ke bina.`;
+      warning = `Transcription fail (${detail.slice(0, 220)}) — cuts bana hain, captions ke bina.`;
     }
   }
 
@@ -109,5 +114,5 @@ export async function runAutoEdit(options: AutoEditOptions): Promise<AutoEditRes
   const scenes = buildScenesFromCuts(kept, transcript, videoAssetId);
 
   onProgress?.("Khatam — studio me aa gaya");
-  return { scenes, keptCuts: kept, silences, transcript, warning };
+  return { scenes, keptCuts: kept, silences, transcript, words, warning };
 }

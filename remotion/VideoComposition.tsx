@@ -38,7 +38,23 @@ export const VideoComposition: React.FC<VideoCompositionProps> = ({ project, sho
               zoom: scene.zoom,
               filter: scene.filter,
             }}
+            words={
+              project.timeline
+                ? project.timeline.captions
+                    .filter(
+                      (caption) =>
+                        caption.startFrame >= start * fps && caption.endFrame <= (start + durationInFrames) && caption.endFrame > caption.startFrame
+                    )
+                    .map((caption) => ({
+                      word: caption.word,
+                      startFrame: caption.startFrame - start * fps,
+                      endFrame: caption.endFrame - start * fps,
+                    }))
+                : []
+            }
+            clipStartFrame={0}
             durationInFrames={durationInFrames}
+            progressStart={start / Math.max(1, project.scenes.reduce((sum, item) => sum + Math.max(1, Math.round(item.duration * fps)), 0))}
             showCaption={showCaptions}
           />
         </Sequence>

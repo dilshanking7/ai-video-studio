@@ -102,6 +102,7 @@ export function captionText(captions: CaptionFrame[]): string {
 export function timelineFromAutoEdit(params: {
   kept: Array<{ start: number; end: number }>;
   transcript: Array<{ text: string; start: number; end: number }>;
+  words?: Array<{ word: string; start: number; end: number }>;
   aspectRatio?: "9:16" | "16:9";
   backgroundType?: "original" | "blur" | "gradient" | "image";
   backgroundValue?: string;
@@ -154,25 +155,28 @@ export function timelineFromAutoEdit(params: {
     ],
   };
 
-  for (const segment of params.transcript) {
+  const wordSource =
+    params.words && params.words.length > 0
+      ? params.words.map((item) => ({ text: item.word, start: item.start, end: item.end }))
+      : params.transcript.flatMap((segment) =>
+          segment.text.split(/\s+/).filter(Boolean).map((word) => ({
+            text: word,
+            start: segment.start,
+            end: segment.end,
+          }))
+        );
+
+  for (const item of wordSource) {
     const clip = clips.find(
-      (item) => segment.end > item.startFrame / FPS && segment.start < item.endFrame / FPS
+      (entry) => item.end > entry.startFrame / FPS && item.start < entry.endFrame / FPS
     );
     if (!clip) continue;
-    const words = segment.text.split(/\s+/).filter(Boolean);
-    if (words.length === 0) continue;
-    const clipStart = clip.startFrame;
-    const clipEnd = clip.endFrame;
-    const span = Math.max(1, clipEnd - clipStart);
-    const perWord = Math.max(1, Math.round(span / words.length));
-    words.forEach((word, index) => {
-      timeline.captions.push({
-        word,
-        startFrame: clipStart + index * perWord,
-        endFrame: clipStart + (index + 1) * perWord,
-        highlightColor: HIGHLIGHT_FOR_TAG[clip.emotionTag],
-        emoji: clip.emotionTag === "hype" ? "🔥" : clip.emotionTag === "funny" ? "😂" : undefined,
-      });
+    timeline.captions.push({
+      word: item.text,
+      startFrame: Math.max(clip.startFrame, Math.round(item.start * FPS)),
+      endFrame: Math.max(clip.startFrame + 1, Math.min(clip.endFrame, Math.round(item.end * FPS))),
+      highlightColor: HIGHLIGHT_FOR_TAG[clip.emotionTag],
+      emoji: clip.emotionTag === "hype" ? "🔥" : clip.emotionTag === "funny" ? "😂" : undefined,
     });
   }
 

@@ -106,15 +106,18 @@ function StudioInner() {
           audioUrl = extracted.url;
         }
 
+        const groqKey = typeof window !== "undefined" ? window.localStorage.getItem("avs.groq") ?? "" : "";
         const result = await runAutoEdit({
           audioUrl,
           videoAssetId: videoAsset.id,
+          groqKey,
           onProgress: setBusyLabel,
         });
 
         const { timeline, scenes: timelineScenes } = timelineFromAutoEdit({
           kept: result.keptCuts,
           transcript: result.transcript,
+          words: result.words,
           aspectRatio: project?.ratio ?? "9:16",
           videoAssetId: videoAsset.id,
         });
