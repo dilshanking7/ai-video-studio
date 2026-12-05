@@ -223,8 +223,9 @@ export async function recordCanvasVideo(params: {
 
   const recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 6_000_000 } : { videoBitsPerSecond: 6_000_000 });
   const log = (message: string) => {
-    window.__exportLog = window.__exportLog ?? [];
-    window.__exportLog.push(`${Math.round(performance.now())} ${message}`);
+    const holder = window as unknown as { __exportLog?: string[] };
+    holder.__exportLog = holder.__exportLog ?? [];
+    holder.__exportLog.push(`${Math.round(performance.now())} ${message}`);
   };
   const chunks: BlobPart[] = [];
   recorder.ondataavailable = (event) => {
