@@ -99,8 +99,9 @@ export async function runAutoEdit(options: AutoEditOptions): Promise<AutoEditRes
       if (transcript.length === 0) {
         warning = "Koi speech nahi mili — captions ke liye video me awaaz chahiye.";
       }
-    } catch {
-      warning = "Whisper load/run nahi hua — cuts bana hain, captions ke bina. Dobara try kar sakte ho.";
+    } catch (error) {
+      const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+      warning = `Whisper load/run nahi hua (${detail.slice(0, 180)}) — cuts bana hain, captions ke bina.`;
     }
   }
 
