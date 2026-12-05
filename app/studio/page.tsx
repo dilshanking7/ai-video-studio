@@ -198,6 +198,7 @@ function StudioInner() {
           >
             {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
             {exporting ? "Exporting" : "Export"}
+            <span className="text-[9px] font-normal text-stone-900/60">v0.4</span>
           </button>
         </div>
       </header>
