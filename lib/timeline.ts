@@ -256,7 +256,7 @@ export function applyRuleBasedPatch(timeline: VideoTimeline, instruction: string
     next = { ...next, clips: next.clips.map((clip, index) => (index === 0 ? { ...clip, playbackRate: 1.5 } : clip)) };
   }
 
-  return validateTimeline(next) ? next : timeline;
+  return validateTimeline(next) === null ? next : timeline;
 }
 
 export function applyClipPatch(
